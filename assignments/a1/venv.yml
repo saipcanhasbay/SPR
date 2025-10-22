@@ -1,0 +1,7 @@
+name: spr_venv
+channels:
+  - defaults
+dependencies:
+  - matplotlib
+  - ipykernel
+  - numpy
