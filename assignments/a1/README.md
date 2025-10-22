@@ -31,6 +31,12 @@ conda env create -f venv.yml
 conda activate ./venv
 ```
 
+## How to Run?
+
+### Task 1
+
+Either run `python -m src.task1` from the root folder where the `README.md` file resides. Alternatively, if you use Visual Studio Code, we provide [`launch.json`](.vscode/launch.json) to run Task 1.
+
 ## General (Copied From the Website)
 
 There are three exercise blocks, which should be solved in groups of three students each. Each block contains both programming and theoretical exercises. I recommend Python/Numpy, but it also possible to use MATLAB or R. Please deliver proper source code (no notebooks!).
