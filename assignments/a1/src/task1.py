@@ -158,7 +158,7 @@ def main():
     y_path = "data/perceptrontarget2.txt"
 
     # create output directories
-    output_dir = Path("output")
+    output_dir = Path("output/task1")
     output_dir.mkdir(parents=True, exist_ok=True)
     plots_dir = output_dir / "plots"
     plots_dir.mkdir(parents=True, exist_ok=True)

@@ -11,6 +11,11 @@ import os
 import logging
 
 
+"""
+Utility functions from Task 1 BEGINS.
+"""
+
+
 def load_perceptron_data(
     x_path: str = "perceptrondata.txt",
     y_path: str = "perceptrontarget2.txt",
@@ -295,3 +300,8 @@ def save_task1_results(
     print(json.dumps(summary, indent=2))
     with open(output_dir / "results_summary.json", "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
+
+
+"""
+Utility functions from Task 1 ENDS.
+"""

@@ -12,6 +12,15 @@
             "args": [],
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Task 2",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "src.task2",
+            "args": [],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
         }
     ]
 }
