@@ -10,11 +10,12 @@ Folder for the first [Statistical Pattern Recognition](https://www.geo.tuwien.ac
 
 ## Folder Content
 
+- See the report in [hasbay_group9_SPRW25_report.pdf](hasbay_group9_SPRW25_report.pdf).
 - See the tasks in [ex1_eng.pdf](ex1_eng.pdf).
 - The [examples](examples/) folder contains the provided example source file.
 - The provided data can be found in the [data](data/) folder.
 - The source files can be found in the [src][src/] folder.
-- The output files can be found in the [output][output] folder.
+- The output files from the scripts can be found in the [output][output] folder.
 
 ## Installation
 
@@ -41,6 +42,10 @@ Either run `python -m src.task1` from the root folder where the `README.md` file
 ### Task 2
 
 Either run `python -m src.task2` from the root folder where the `README.md` file resides. Alternatively, if you use Visual Studio Code, we provide [`launch.json`](.vscode/launch.json) to run Task 2.
+
+### Task 5
+
+Either run `python -m src.task5` from the root folder where the `README.md` file resides. Alternatively, if you use Visual Studio Code, we provide [`launch.json`](.vscode/launch.json) to run Task 5.
 
 ## General (Copied From the Website)
 
