@@ -33,6 +33,14 @@ conda env create -f venv.yml
 conda activate ./venv
 ```
 
+### Using Pip
+
+```
+pip install matplotlib
+pip install numpy
+pip install tqdm 
+```
+
 ## How to Run?
 
 ### Task 1
