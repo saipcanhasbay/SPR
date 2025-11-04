@@ -50,14 +50,21 @@ def running_expectation_numeric(x, alpha, x_min=1.0):
     return cumulative_trapezoid(x * pdf, x)
 
 
-def lorenz_pareto_grid(alpha, x_min=1.0, n_grid=20000, mass_tol=1e-9, max_expansions=8):
+def lorenz_pareto_grid(
+    alpha,
+    x_min=1.0,
+    n_grid=20000,
+    mass_tol=1e-9,
+    max_expansions=8,
+    use_analytic_first_moment=False,
+):
     """
     Lorenz curve L(q) for Pareto distribution given in the assignment definition.
 
     1. Build an x-grid expanding x_max until total PDF mass is approximately 1.
     2. Compute F(x) numerically via trapezoid rule.
     3. Compute R(x) numerically via trapezoid rule.
-    4  Compute E = \\int_{x_min}^{x_max} x p(x) dx; we take x_max large enough, in that case E approx R(x_max)
+    4  Compute E = \\int_{x_min}^{x_max} x p(x) dx; we take x_max large enogh, in that case E approx R(x_max)
     5. Compute L(q)=R(x)/E.
 
     Returns: X, F (in [0,1]), L (in [0,1]).
@@ -89,8 +96,11 @@ def lorenz_pareto_grid(alpha, x_min=1.0, n_grid=20000, mass_tol=1e-9, max_expans
     # eval running expectation and mean
     R = running_expectation_numeric(X, alpha, x_min)
 
-    # if we take x = x_max large enough then E approx R(x_max)
-    E = R[-1]
+    if use_analytic_first_moment:
+        E = pareto_mean(alpha, x_min)
+    else:
+        # if we take x = x_max large enough then E approx R(x_max)
+        E = R[-1]
 
     L = R / E
 
@@ -101,7 +111,7 @@ def lorenz_pareto_grid(alpha, x_min=1.0, n_grid=20000, mass_tol=1e-9, max_expans
     return X, F, L
 
 
-def lorenz_pareto_at_q(q, alpha, x_min=1.0):
+def lorenz_pareto_at_q(q, alpha, x_min=1.0, use_analytic_first_moment=False):
     """
     Return L(q) by interpolating over (F, L) computed on a grid. See als `lorenz_pareto_grid()`.
     """
@@ -109,10 +119,23 @@ def lorenz_pareto_at_q(q, alpha, x_min=1.0):
     if np.any((q < 0) | (q > 1)):
         raise ValueError("q must be in [0,1].")
 
-    _, F, L = lorenz_pareto_grid(alpha, x_min=x_min)
+    _, F, L = lorenz_pareto_grid(
+        alpha, x_min=x_min, use_analytic_first_moment=use_analytic_first_moment
+    )
     Lq = np.interp(q, F, L)
 
     return Lq
+
+
+def pareto_mean(alpha, xmin=1.0):
+    """
+    E[X] = alpha * xmin / (alpha - 1) for alpha > 1, else infinity. See also
+    https://en.wikipedia.org/wiki/Pareto_distribution#Moments_and_characteristic_function
+    for the first moment of the Pareto distribution.
+    """
+    if alpha <= 1.0:
+        return np.inf
+    return alpha * xmin / (alpha - 1.0)
 
 
 def plot_lorenz_curves(output_dir: Path, alphas=(1.16, 2.2, 4.0, 10.0)):
@@ -134,8 +157,24 @@ def plot_lorenz_curves(output_dir: Path, alphas=(1.16, 2.2, 4.0, 10.0)):
     if a_star in alphas:
         q_star = 0.8
         L_star = lorenz_pareto_at_q(q_star, a_star)
+        L_star_analytic = lorenz_pareto_at_q(
+            q_star, a_star, use_analytic_first_moment=True
+        )
         plt.scatter(
-            [q_star], [L_star], s=45, zorder=5, label="(0.8, 0.2) for $\\alpha=1.16$"
+            [q_star],
+            [L_star],
+            s=45,
+            zorder=5,
+            label="(0.8, $\\approx$0.2) for $\\alpha=1.16$ (numeric)",
+            alpha=0.5
+        )
+        plt.scatter(
+            [q_star],
+            [L_star_analytic],
+            s=45,
+            zorder=5,
+            label="(0.8, 0.2) for $\\alpha=1.16$ (analytic)",
+            alpha=0.5,
         )
         plt.axvline(q_star, color="k", linewidth=0.8, alpha=0.5)
         plt.axhline(L_star, color="k", linewidth=0.8, alpha=0.5)
