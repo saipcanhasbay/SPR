@@ -1,0 +1,244 @@
+"""
+Implements the bullet points from 1 UE-I.1, ex1_eng.pdf.
+"""
+
+from typing import Sequence, Tuple
+from pathlib import Path
+import logging
+import math
+import numpy as np
+import matplotlib.pyplot as plt
+
+
+# Constants
+MU = 4.0
+SIGMA2 = 3.0
+SIGMA = math.sqrt(3.0)
+SAMPLE_SIZES = [5, 30, 100, 500]
+N_EMP = 1000  # number of MC replications
+RANDOM_SEED = 0
+
+
+# Helpers
+def normal_pdf(x, mean, var):
+    """
+    PDF of the Normal Distribution for a given mean and variance
+
+        f(x) = 1 / sqrt(2pi sigma^2) exp(-0.5 * (x - mean)^2 / sigma^2))
+
+    See also https://en.wikipedia.org/wiki/Normal_distribution.
+    """
+    x = np.asarray(x)
+    std = math.sqrt(var)
+    return (1.0 / (std * math.sqrt(2.0 * math.pi))) * np.exp(
+        -0.5 * ((x - mean) / std) ** 2
+    )
+
+
+def chisq_pdf(x, k):
+    """
+    Chi-suqare PDF with k degrees of freedom at x:
+
+       f(x; k) = x^{k/2 - 1} * exp(-x/2) / (2^{k/2} Gamma(k/2)) for x > 0
+
+    See also: https://en.wikipedia.org/wiki/Chi-squared_distribution#Probability_density_function.
+    """
+    x = np.asarray(x)
+    pdf = np.zeros_like(x, dtype=float)
+
+    positive = x > 0
+    if not np.any(positive):
+        return pdf
+
+    # get valid x
+    x_pos = x[positive]
+
+    # compute log PDF since it is more stable
+    # log coefficient: - (k/2) * log(2) - log(Gamma(k/2)) +
+    # rest: (0.5 * k - 1.0) * log(x_pos) - 0.5 * x_pos
+    log_coeff = -0.5 * k * math.log(2.0) - math.lgamma(0.5 * k)
+    log_pdf = log_coeff + (0.5 * k - 1.0) * np.log(x_pos) - 0.5 * x_pos
+
+    # exp log pdf
+    pdf[positive] = np.exp(log_pdf)
+
+    return pdf
+
+
+def sample_variance_pdf(t, n, sigma2):
+    """
+    PDF of the unbiased sample variance s^2 for a normal population with variance sigma2.
+
+    From Eq. 107 in lecture notes, we have for X_i ~ N(mu, sigma^2) and known mu:
+
+        (1 / sigma^2) * \\sum_{i=1}^N (X_i - mu)^2 ~ Chi^2(N).
+
+    and from Eq. 108, we have
+
+        s^2 = 1/N \\sum (X_i - mu)^2 ~ sigma^2/N Chi^2(N).
+
+    For N-1 this becomes:
+
+        s^2 = 1/(N-1) \\sum (X_i - mu)^2 ~ sigma^2/(N-1) Chi^2(N-1).
+
+    Multiplying both sides by (N-1)/sigma^2 we get
+
+        (N-1)s^2/sigma^2 ~ Chi^2(N-1).
+    """
+    k = n - 1  # degrees of freedom for unbiased variance
+    t = np.asarray(t)
+    pdf = np.zeros_like(t, dtype=float)
+
+    positive = t > 0
+    if not np.any(positive):
+        return pdf
+
+    """
+    Transform to chi-squared variable.
+    Recall (n-1)s^2/sigma^2 ~ Y, where Y = Chi^2(k) and k = n - 1. See docstring
+    above. Then for t > 0, we have y = (n-1)t/sigma^2.
+    """
+    t_pos = t[positive]
+    y = (n - 1) * t_pos / sigma2
+
+    # evaluate chi-square PDF
+    pdf_y = chisq_pdf(y, k)
+
+    """
+    Tranform density (Eq.46/47), change of variables.
+     
+    If Y has density f_Y(y), and T = g(Y) is a one to one transform with
+    y = g^{-1}(t). Then, 
+        f_T(t) = f_Y(g^{-1}(t)) |dy/dt|.
+    
+    We have
+        s^2 = (sigma^2 / (n - 1)) * Y, where Y = Chi^2(k) and k = n - 1, and
+        y = (n-1)t/sigma^2.
+    See  docstring above. Then
+        t = y sigma^2 / (n-1).
+    Then 
+        dy/dt = (n-1)/sigma^2.
+
+    Therefore:
+        f_{s^2}(t) = f_Y((n-1)/sigma^2 t) (n-1)/sigma^2
+    """
+    dydt = (n - 1) / sigma2
+    pdf[positive] = pdf_y * dydt
+
+    return pdf
+
+
+def simulate_estimates(n, n_emp, mu, sigma):
+    """
+    Generate iid n_emp samples of size n from N(mu, sigma^2). So for each n we get a matrix of shape (1000, n). Then
+    compute sample mean (Eq. 94), variance (Eq. 106), and median (mentioned as robust estimator in lecture notes) for
+    each sample.
+    """
+    samples = np.random.normal(loc=mu, scale=sigma, size=(n_emp, n))
+
+    # for each 1000 sample compute sample mean, (unbiased) variance and median
+    means = samples.mean(axis=1)  # shape: (n_emp, )
+
+    # ddof=Delta Degrees of Freedom: the divisor used in the calculation is
+    # N - ddof, where N represents the number of elements. By default ddof is
+    # zero
+    variances = samples.var(axis=1, ddof=1)  # shape: (n_emp, )
+
+    medians = np.median(samples, axis=1)  # shape: (n_emp, )
+
+    return means, variances, medians
+
+
+def task1_a(output_dir: Path):
+    np.random.seed(RANDOM_SEED)
+
+    n_rows = len(SAMPLE_SIZES)
+    n_cols = 3  # mean, variance, median
+
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(14, 10), sharex=False)
+    fig.suptitle(
+        "Sampling Distributions of Mean, Variance, and Median (X ~ N(4, 3))",
+        fontsize=14,
+    )
+
+    for row_idx, n in enumerate(SAMPLE_SIZES):
+        means, variances, medians = simulate_estimates(n, N_EMP, MU, SIGMA)
+
+        # theoretical PDF for sample mean (Eq. 98): N(mu, sigma^2/n)
+        var_mean = SIGMA2 / n
+        x_min, x_max = means.min(), means.max()
+        x_pad = 0.1 * (x_max - x_min)
+        n_grid = 400
+        x = np.linspace(x_min - x_pad, x_max + x_pad, n_grid)
+        sampling_distr = normal_pdf(x, MU, var_mean)
+
+        # theoretical PDF for sample variance for known mu (Eq. 107)
+        t_min, t_max = variances.min(), variances.max()
+        t_pad = 0.1 * (t_max - t_min)
+        t = np.linspace(max(1e-6, t_min - t_pad), t_max + t_pad, n_grid)
+        sampling_variance = sample_variance_pdf(t, n, SIGMA2)
+
+        # approximate Normal sampling distribution for median, we use:
+        # Var(median) \\aprox pi/2 * sigma^2
+        """
+        Approximate Normal sampling distribution for median.
+
+        For a density f(x) and median m, the sample median from a sample of size
+        n is asymptotically normal with
+
+            Var(sample median) \\aprox 1/4*n*f(m)^2. (1)
+        
+        If X ~ N(mu, sigma^2) then median m = mu, and the density at m is
+
+            f(m) = f(mu) = 1/ sqrt(2*pi)*sigma.
+        
+        Plugging this to (1):
+
+            Var(sample median) \\aprox 1/4n * (sqrt(2*pi)*sigma)^2 
+                               = pi/2 * sigma^2/n.
+
+        See also https://en.wikipedia.org/wiki/Median?utm_source=chatgpt.com#Sampling_distribution.
+        """
+        var_median_approx = (math.pi / 2.0) * SIGMA2 / n
+        m_min, m_max = medians.min(), medians.max()
+        m_pad = 0.1 * (m_max - m_min)
+        m = np.linspace(m_min - m_pad, m_max + m_pad, n_grid)
+        samplign_median = normal_pdf(m, MU, var_median_approx)
+
+        # Column 1: Sample mean
+        ax_mean = axes[row_idx, 0]
+        ax_mean.hist(means, bins=30, density=True, alpha=0.6, edgecolor="white")
+        ax_mean.set_xlabel("Sample mean")
+        ax_mean.set_ylabel("Density" if row_idx == 0 else "")
+        ax_mean.set_title(f"Mean, n = {n}")
+        ax_mean.plot(x, sampling_distr, lw=2)
+
+        # Column 2: Sample variance
+        ax_var = axes[row_idx, 1]
+        ax_var.hist(variances, bins=30, density=True, alpha=0.6, edgecolor="white")
+        ax_var.set_xlabel("Sample variance")
+        ax_var.set_ylabel("Density" if row_idx == 0 else "")
+        ax_var.set_title(f"Variance, n = {n}")
+        ax_var.plot(t, sampling_variance, lw=2)
+
+        # Column 3: Sample median
+        ax_med = axes[row_idx, 2]
+        ax_med.hist(medians, bins=30, density=True, alpha=0.6, edgecolor="white")
+        ax_med.set_xlabel("Sample median")
+        ax_med.set_ylabel("Density" if row_idx == 0 else "")
+        ax_med.set_title(f"Median, n = {n}")
+        ax_med.plot(m, samplign_median, lw=2)
+
+    plt.tight_layout(rect=[0, 0.03, 1, 0.95])
+
+    plt.savefig(output_dir / "task_1_a.png", dpi=150)
+    print(f"Results are in: `{output_dir.absolute()}`.")
+    plt.show()
+
+
+if __name__ == "__main__":
+    # create output directories
+    output_dir = Path("output/task1")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    task1_a(output_dir)
