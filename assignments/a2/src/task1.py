@@ -2,6 +2,7 @@
 Implements the bullet points from 1 UE-I.1, ex1_eng.pdf.
 """
 
+import json
 from typing import Sequence, Tuple
 from pathlib import Path
 import logging
@@ -197,7 +198,7 @@ def task1_a(output_dir: Path):
             Var(sample median) \\aprox 1/4n * (sqrt(2*pi)*sigma)^2 
                                = pi/2 * sigma^2/n.
 
-        See also https://en.wikipedia.org/wiki/Median?utm_source=chatgpt.com#Sampling_distribution.
+        See also https://en.wikipedia.org/wiki/Median?#Sampling_distribution.
         """
         var_median_approx = (math.pi / 2.0) * SIGMA2 / n
         m_min, m_max = medians.min(), medians.max()
@@ -236,9 +237,147 @@ def task1_a(output_dir: Path):
     plt.show()
 
 
+def theoretical_mean_std_for_estimators(n: int):
+    """
+    Part of Task 1.b.
+
+    Return theoretical (mean, std) for the sampling distributions of:
+        - sample mean,
+        - unbiased sample varianc
+        - smplae median (approximate)
+
+    for a normal population N (MU, SIGMA2).
+    """
+
+    # sample mean X_i ~ N(mu, sigma^2/n) (Eq. 98)
+    mean_mean = MU
+    std_mean = SIGMA / math.sqrt(n)
+
+    """
+    Unbiased sample variance (Eq. 109, 110):
+
+        E[s^2] = sigma^2 and Var(s^2) = 2 * sigma^4 / (n-1)
+    """
+    mean_var = SIGMA2
+    std_var = math.sqrt(2.0 * (SIGMA2**2) / (n - 1))
+
+    """
+    Sample mediand:
+
+    We reuse task 1.a (see also `task1_a()`):
+
+    If X ~ N(mu, sigma^2) then median m = mu ...
+
+    Var(sample median) \\aprox 1/4n * (sqrt(2*pi)*sigma)^2 
+                           = pi/2 * sigma^2/n.
+    """
+    mean_med = MU
+    std_med = math.sqrt((math.pi / 2.0) * SIGMA2 / n)
+
+    return (mean_mean, std_mean), (mean_var, std_var), (mean_med, std_med)
+
+
+def summarize_empirical(estimates: np.ndarray):
+    """
+    Compute empirical mean and std of an estimator for MC replications.
+
+    Returns essentially E[estimor] and sd(estimator), the mean and std of its
+    sampling distr.
+    """
+    emp_mean = float(np.mean(estimates))
+    emp_std = float(np.std(estimates, ddof=1))
+    return emp_mean, emp_std
+
+
+def task1_b(output_dir: Path):
+    """
+    For each estimator (mean, variance, median) and each sample size n in
+    SAMPLE_SIZES, estimate the mean and standard deviation of its sampling
+    distribution from the 1000 Monte Carlo replications. Then and compare those
+    empirical values with the theoretical ones derived from Eq. 98 for the mean,
+    Eqs. 107,108,109, 110 (chi-square) for the variance, the asymptotic median
+    variance formula (1) used in task1_a.
+
+    We output the results into "task_1_b_summary.json" in the output directory.
+    """
+    np.random.seed(RANDOM_SEED)
+
+    results = []
+
+    for n in SAMPLE_SIZES:
+        # simulate 1000 samples for this n
+        means, variances, medians = simulate_estimates(n, N_EMP, MU, SIGMA)
+
+        # empirical summaries (MC estimates)
+        emp_mean_mean, emp_std_mean = summarize_empirical(means)
+        emp_mean_var, emp_std_var = summarize_empirical(variances)
+        emp_mean_med, emp_std_med = summarize_empirical(medians)
+
+        # theoretical values from the lecture-note formulas
+        (
+            (theo_mean_mean, theo_std_mean),
+            (theo_mean_var, theo_std_var),
+            (theo_mean_med, theo_std_med),
+        ) = theoretical_mean_std_for_estimators(n)
+
+        # append sample mean
+        results.append(
+            {
+                "estimator": "mean",
+                "n": n,
+                "emp_mean": emp_mean_mean,
+                "theo_mean": theo_mean_mean,
+                "emp_std": emp_std_mean,
+                "theo_std": theo_std_mean,
+            }
+        )
+
+        # append sample variance
+        results.append(
+            {
+                "estimator": "variance",
+                "n": n,
+                "emp_mean": emp_mean_var,
+                "theo_mean": theo_mean_var,
+                "emp_std": emp_std_var,
+                "theo_std": theo_std_var,
+            }
+        )
+
+        #  append sample median
+        results.append(
+            {
+                "estimator": "median",
+                "n": n,
+                "emp_mean": emp_mean_med,
+                "theo_mean": theo_mean_med,
+                "emp_std": emp_std_med,
+                "theo_std": theo_std_med,
+            }
+        )
+
+    json_obj = {
+        "mu": MU,
+        "sigma2": SIGMA2,
+        "n_emp": N_EMP,
+        "sample_sizes": list(SAMPLE_SIZES),
+        "results": results,
+    }
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    out_file = output_dir / "task_1_b_summary.json"
+    with out_file.open("w", encoding="utf-8") as f:
+        json.dump(json_obj, f, indent=2)
+
+    print(
+        f"Task 1 (b): empirical vs theoretical mean / std of sampling distributions. JSON summary saved to: {out_file.absolute()}"
+    )
+
+
 if __name__ == "__main__":
     # create output directories
     output_dir = Path("output/task1")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     task1_a(output_dir)
+    task1_b(output_dir)
