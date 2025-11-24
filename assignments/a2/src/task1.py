@@ -233,7 +233,7 @@ def task1_a(output_dir: Path):
     plt.tight_layout(rect=[0, 0.03, 1, 0.95])
 
     plt.savefig(output_dir / "task_1_a.png", dpi=150)
-    print(f"Results are in: `{output_dir.absolute()}`.")
+    print(f"Task 1 (a): Results are in: `{output_dir.absolute()}`.")
     plt.show()
 
 
@@ -374,6 +374,75 @@ def task1_b(output_dir: Path):
     )
 
 
+def task1_c(output_dir: Path):
+    np.random.seed(RANDOM_SEED)
+
+    # 0.975-quantile of standard normal (for 95% two-sided CI); Eq. 115-119
+    # see also https://en.wikipedia.org/wiki/97.5th_percentile_point
+    z_0_975 = 1.959963984540054
+    # for `scipy.stats.norm.ppf(0.975)` scipy package installation necessary
+
+    # approx 0.975 quantiles of Student-t for df = n-1
+    # see also student-t table: https://www.sjsu.edu/faculty/gerstman/StatPrimer/t-table.pdf
+    t_0_975 = {
+        5: 2.776,  # df = 4
+        30: 2.045,  # df = 29
+        100: 1.984,  # df = 99
+        500: 1.965,  # df = 499
+    }
+
+    results = []
+
+    for n in SAMPLE_SIZES:
+        # simulate sample means and unbiased variances
+        means, variances, _ = simulate_estimates(n, N_EMP, MU, SIGMA)
+
+        # CI w/ known sigma^2, Eq.98 / Eq.118
+        se_true = SIGMA / math.sqrt(n)
+        lower_true = means - z_0_975 * se_true
+        upper_true = means + z_0_975 * se_true
+
+        covered_true = np.logical_and(lower_true <= MU, MU <= upper_true)
+        coverage_true = float(np.mean(covered_true))
+
+        # CI w/ sample variance (Student-t quantile p. 165)
+        se_hat = np.sqrt(variances / n)
+        lower_hat = means - t_0_975[n] * se_hat
+        upper_hat = means + t_0_975[n] * se_hat
+
+        covered_hat = np.logical_and(lower_hat <= MU, MU <= upper_hat)
+        coverage_hat = float(np.mean(covered_hat))
+
+        results.append(
+            {
+                "n": n,
+                "coverage_true_sigma": coverage_true,
+                "coverage_sample_variance": coverage_hat,
+                "z_0_975": z_0_975,
+                "t_0_975": t_0_975[n],
+                "n_emp": N_EMP,
+                "comment": f"n = {n}: coverage (known sigma) = {coverage_true:.3f}, coverage (sample variance, t) = {coverage_hat:.3f}",
+            }
+        )
+
+    json_obj = {
+        "mu": MU,
+        "sigma2": SIGMA2,
+        "n_emp": N_EMP,
+        "sample_sizes": list(SAMPLE_SIZES),
+        "z_0_975": z_0_975,
+        "t_0_975_by_n": {str(n): t_0_975[n] for n in SAMPLE_SIZES},
+        "results": results,
+    }
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    out_file = output_dir / "task_1_c_coverage.json"
+    with out_file.open("w", encoding="utf-8") as f:
+        json.dump(json_obj, f, indent=2)
+
+    print(f"Task 1 (c): CI coverage summary saved to: {out_file.absolute()}")
+
+
 if __name__ == "__main__":
     # create output directories
     output_dir = Path("output/task1")
@@ -381,3 +450,4 @@ if __name__ == "__main__":
 
     task1_a(output_dir)
     task1_b(output_dir)
+    task1_c(output_dir)
