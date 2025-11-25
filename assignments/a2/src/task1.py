@@ -19,6 +19,12 @@ SAMPLE_SIZES = [5, 30, 100, 500]
 N_EMP = 1000  # number of MC replications
 RANDOM_SEED = 0
 
+"""
+Size of the seed sample for the non-parametricc bootstrap. See lecture slides
+page ~166.
+"""
+N_SEED = 500
+
 
 # Helpers
 def normal_pdf(x, mean, var):
@@ -443,6 +449,169 @@ def task1_c(output_dir: Path):
     print(f"Task 1 (c): CI coverage summary saved to: {out_file.absolute()}")
 
 
+def bootstrap_estimates(n: int, n_emp: int, seed_sample: np.ndarray):
+    """
+    Non parametric bootstrap for mean, variance and median.
+
+    Given a seed sample D = [x_1, ..., x_N_SEED], which is traeted as finite proxy for the unknown poppulation, we draw
+    n_emp bootstrap samples D*_b of size n with replacement from D and compute:
+        - sample mean (Eq. 94),
+        - unbiased sample variance (Eq. 106),
+        - sample median ("robust estimator").
+
+    The emprical distribution of these bootstrap replicas approximates the unknown sampling distribution of each
+    estimator. We use them to estimate their standard errors (standard deviations).
+
+    See also lecture notes about Bootstrap (p. ~106).
+
+    Returns:
+        _type_: _description_
+    """
+    seed_sample = np.asarray(seed_sample)
+    n_seed = seed_sample.shape[0]
+
+    # indices, where each row is one bootstrap sample
+    indices = np.random.choice(n_seed, size=(n_emp, n), replace=True)
+
+    # take samples (n_emp, n)
+    samples = seed_sample[indices]
+
+    # compute means, variances and medians
+    means = samples.mean(axis=1)
+    variances = samples.var(axis=1, ddof=1)  # ddof for unbiased (n-1)
+    medians = np.median(samples, axis=1)
+
+    return means, variances, medians
+
+
+def task1_d(output_dir: Path):
+    """
+    Task 1.d. non parametric bootstrap.
+
+    We repeat task 1.b. but instead of drawing 1000 samples directly from the known population N(MU, SIGMA2), we
+    approximate the sampling distributiojns by a non-parametric bootstrap:
+
+        1. Draw a single seed sample D = [x_1, ..., x_{N_SEED}] of the N_SEED from N(MU, SIGMA2) and treat it as a
+        finite proxy for the population.
+        2. For each sample size n in SAMPLE_SIZES and each estimator (mean, unbiased variance, median), we draw N_EMP
+        bootstrap samples of size n with replacement from D.
+        3. For each estimator and n, we compute the empirical mean and standard deviation (error) of the N_EMP bootstrap
+        replicas.
+        4. Compare bootstrap-based estimates with
+            - theoretical sampling distribution Eq. 98 for the mean, Eqs. 107-110 for the variance, and the asymptotic
+            Normal approximation for the median)
+            - and MC results from task 1.b.
+    """
+    np.random.seed(RANDOM_SEED)
+
+    # 1. Seed sample from the true popoulation (used only as proxy). Normally
+    # this would be the actualy observed data.
+    seed_sample = np.random.normal(loc=MU, scale=SIGMA, size=N_SEED)
+
+    # load MC results from task 1.b
+    mc_results_by_key = {}
+    mc_file = output_dir / "task_1_b_summary.json"
+    if mc_file.exists():
+        with mc_file.open("r", encoding="utf-8") as f:
+            mc_json = json.load(f)
+        for r in mc_json.get("results", []):
+            key = (r["estimator"], r["n"])
+            mc_results_by_key[key] = r
+
+    # Helper to fetch MC results from part 1.b.
+    def get_mc(estimator_name: str):
+        key = (estimator_name, n)
+        mc = mc_results_by_key.get(key)
+        if mc is None:
+            return None, None
+        return mc.get("emp_mean"), mc.get("emp_std")
+
+    results = []
+    for n in SAMPLE_SIZES:
+        # bootstrap estimate for n
+        boot_means, boot_vars, boot_meds = bootstrap_estimates(
+            n=n, n_emp=N_EMP, seed_sample=seed_sample
+        )
+
+        # empirical summaries for bootstrap
+        b_emp_mean_mean, b_emp_std_mean = summarize_empirical(boot_means)
+        b_emp_mean_var, b_emp_std_var = summarize_empirical(boot_vars)
+        b_emp_mean_med, b_emp_std_med = summarize_empirical(boot_meds)
+
+        # theoretical values as in task 1.b.
+        (
+            (theo_mean_mean, theo_std_mean),
+            (theo_mean_var, theo_std_var),
+            (theo_mean_med, theo_std_med),
+        ) = theoretical_mean_std_for_estimators(n)
+
+        # if available, get results from task 1.b.
+        mc_mean_mean, mc_std_mean = get_mc("mean")
+        mc_mean_var, mc_std_var = get_mc("variance")
+        mc_mean_med, mc_std_med = get_mc("median")
+
+        # append results
+        # sample mean
+        results.append(
+            {
+                "estimator": "mean",
+                "n": n,
+                "bootstrap_emp_mean": b_emp_mean_mean,
+                "bootstrap_emp_std": b_emp_std_mean,
+                "theo_mean": theo_mean_mean,
+                "theo_std": theo_std_mean,
+                "mc_emp_mean": mc_mean_mean,
+                "mc_emp_std": mc_std_mean,
+            }
+        )
+
+        # sample variance
+        results.append(
+            {
+                "estimator": "variance",
+                "n": n,
+                "bootstrap_emp_mean": b_emp_mean_var,
+                "bootstrap_emp_std": b_emp_std_var,
+                "theo_mean": theo_mean_var,
+                "theo_std": theo_std_var,
+                "mc_emp_mean": mc_mean_var,
+                "mc_emp_std": mc_std_var,
+            }
+        )
+
+        # sample median
+        results.append(
+            {
+                "estimator": "median",
+                "n": n,
+                "bootstrap_emp_mean": b_emp_mean_med,
+                "bootstrap_emp_std": b_emp_std_med,
+                "theo_mean": theo_mean_med,
+                "theo_std": theo_std_med,
+                "mc_emp_mean": mc_mean_med,
+                "mc_emp_std": mc_std_med,
+            }
+        )
+
+    # JSON summary
+    json_obj = {
+        "mu": MU,
+        "sigma2": SIGMA2,
+        "n_emp": N_EMP,
+        "n_seed": N_SEED,
+        "sample_sizes": list(SAMPLE_SIZES),
+        "results": results,
+    }
+
+    out_file = output_dir / "task_1_d_bootstrap_summary.json"
+    with out_file.open("w", encoding="utf-8") as f:
+        json.dump(json_obj, f, indent=2)
+
+    print(
+        f"Task 1 (d): bootstrap-based empirical mean / std written to: {out_file.absolute()}"
+    )
+
+
 if __name__ == "__main__":
     # create output directories
     output_dir = Path("output/task1")
@@ -451,3 +620,4 @@ if __name__ == "__main__":
     task1_a(output_dir)
     task1_b(output_dir)
     task1_c(output_dir)
+    task1_d(output_dir)
