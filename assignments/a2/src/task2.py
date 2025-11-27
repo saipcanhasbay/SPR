@@ -8,6 +8,7 @@ from typing import Tuple
 import math
 import numpy as np
 import matplotlib.pyplot as plt
+import json
 
 
 """Constants"""
@@ -28,6 +29,9 @@ X_MAX = 25.0
 
 # NNumber of points on x-grid
 N_GRID = 1000
+
+# Test poiunts for classification in part b
+TEST_POINTS = np.array([-15.0, -10.0, -5.0, 0.0, 5.0, 10.0])
 
 
 """Helpers"""
@@ -160,9 +164,60 @@ def task2_a(output_dir: Path) -> None:
     plt.close()
 
 
+def bayes_classification(x: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+        Classify points x by the Bayes decision rule (Eq. 135):
+
+        k = arg max_j P(w_j | X = x).
+
+    1. Compute posteriors for each class, P(w_1 | x), P(w_2 | x).
+    2. Assign class to w_1 if P(w_1 | x) >= P(w_2 | x).
+
+    Returns:
+        Tuple[np.ndarray, np.ndarray, np.ndarray]:
+            - labels: Class labels 1 or 2 for w_1 and w_2.
+            - post_w1: P(w_1 | x).
+            - post_w2: P(w_2 | x).
+    """
+    post_w1, post_w2 = posteriors(x)
+    labels = np.where(post_w1 >= post_w2, 1, 2)
+    return labels, post_w1, post_w2
+
+
+def task2_b(output_dir: Path):
+    """
+    Solve task 2 A-II.2 (b):
+
+    Classify observations x = TEST_POINTS using Bayes decision rule (Eq. 105).
+    """
+    x = TEST_POINTS
+    labels, post_w1, post_w2 = bayes_classification(x)
+
+    results = []
+    for xi, lbl, p1, p2 in zip(x, labels, post_w1, post_w2):
+        cls_name = f"w{lbl}"
+        results.append(
+            {
+                "x": float(xi),
+                "class_index": int(lbl),
+                "class_label": cls_name,
+                "posterior_w1": float(p1),
+                "posterior_w2": float(p2),
+            }
+        )
+
+    out_path = output_dir / "task_2_b_classification.json"
+    with out_path.open("w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2)
+    print(
+        f"Bayes classification results for task 2 A-II.2 (b) are saved JSON results to: {out_path}."
+    )
+
+
 if __name__ == "__main__":
     # create output directories
     output_dir = Path("output/task2")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     task2_a(output_dir)
+    task2_b(output_dir)
