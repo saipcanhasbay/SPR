@@ -166,7 +166,7 @@ def task2_a(output_dir: Path) -> None:
 
 def bayes_classification(x: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-        Classify points x by the Bayes decision rule (Eq. 135):
+    Classify points x by the Bayes decision rule (Eq. 135):
 
         k = arg max_j P(w_j | X = x).
 
@@ -214,6 +214,104 @@ def task2_b(output_dir: Path):
     )
 
 
+def find_decision_boundary(x_min: float, x_max: float, n_grid: int) -> float:
+    """
+    We are using Bayes decision rule (Eq. 135) tto find a decision boundary - see `bayes_classification()`. In the
+    two class decisioin boundary x* is the point where the classifier is indifferent for both classes:
+
+        P(w_1 | x*) = P(w_2 | x*). (1)
+
+    Posteriors via Bayess rule state (Eq. 134):
+
+        P(w_j | x) = p(x | w_j) P(w_j) / p(x), (2)
+
+    where p(x | w_j) is the class conditional PDFs, P(w_j) is the prior and p(x) is the marginal PDF (Eq. 133).
+
+    Plugging (2) into (1) gives
+
+        p(x* | w_1) P(w_1) = p(x* | w_2) P(w_2).
+
+    Therefore we perform:
+        1. Compute posteriors P(w_j | x) on a dense grid.
+        1. Find x* by looking a sign change in P(w_1 | x*) - P(w_2 | x*).
+        2. Use a lerp between two grid points around the zero crossing.
+    """
+    x = np.linspace(x_min, x_max, n_grid)
+    post_w1, post_w2 = posteriors(x)
+    diff = post_w1 - post_w2
+
+    # find indices where sign changes
+    sign_changes = np.where(np.sign(diff[:-1]) * np.sign(diff[1:]) < 0)[0]
+    if len(sign_changes) == 0:
+        raise RuntimeError("No decision boundary found in the given range.")
+
+    # we expect exactly one boundary
+    i = sign_changes[0]
+    x_left, x_right = x[i], x[i + 1]
+
+    # d_left and d_right have opposite signs, hence zero is inbetween
+    d_left, d_right = diff[i], diff[i + 1]
+
+    """
+    We dont know exact zero of diff(x) = P(w_1 | x) - P(w_2 | x), but we know its value is near at (x_left, d_left)
+    and (x_right, d_right). We approximate diff(x) between these points by a straight line:
+
+        diff(x) \\approx d_left + \\frac{d_right - d_left}{x_right - x_left} (x - x_left). (3)
+
+    We look for x* such that diff(x*) = 0. Setting (3) to zero and solving for x* gives:
+
+        x* = x_left - d_left \\frac{x_right - x_left}{d_right - d_left}
+    """
+    x_star = x_left - d_left * (x_right - x_left) / (d_right - d_left)
+    return float(x_star)
+
+
+def task2_c(output_dir: Path):
+    """
+    Solve task 2 A-II.2 (c):
+
+    Determine the Bayes decision boundary x* as the intersection of the posteriors P(w_1 | x) and P(w_2 | x).
+    """
+
+    # compute decision boundary
+    x_star = find_decision_boundary(X_MIN, X_MAX, N_GRID)
+    print(
+        f"Approximate Bayes decision boundary for task 2 A-II.2 (c): x* ≈ {x_star:.5f}"
+    )
+
+    # save numeric value to JSON
+    result = {"decision_boundary": x_star}
+    out_path_json = output_dir / "task_2_c_decision_boundary.json"
+    with out_path_json.open("w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2)
+    print(f"Saved decision boundary JSON to: {out_path_json}")
+
+    # plot posteriors with vertical decision boundary line
+    x = np.linspace(X_MIN, X_MAX, N_GRID)
+    post_w1, post_w2 = posteriors(x)
+
+    plt.figure(figsize=(8, 5))
+    plt.plot(x, post_w1, label="P($\\omega_1$ | x)")
+    plt.plot(x, post_w2, label="P($\\omega_2$ | x)")
+    plt.axvline(
+        x_star,
+        linestyle="--",
+        label=f"decision boundary x* ≈ {x_star:.2f}",
+    )
+    plt.xlabel("x")
+    plt.ylabel("posterior probability")
+    plt.title("Decision boundary as intersection of posterior probabilities")
+    plt.ylim(-0.05, 1.05)
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+
+    out_path_plot = output_dir / "task_2_c_decision_boundary.png"
+    plt.tight_layout()
+    plt.savefig(out_path_plot, dpi=150)
+    print(f"Saved decision boundary plot to: {out_path_plot}")
+    plt.close()
+
+
 if __name__ == "__main__":
     # create output directories
     output_dir = Path("output/task2")
@@ -221,3 +319,4 @@ if __name__ == "__main__":
 
     task2_a(output_dir)
     task2_b(output_dir)
+    task2_c(output_dir)
