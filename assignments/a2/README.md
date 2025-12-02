@@ -50,9 +50,9 @@ Either run `python -m src.task1` from the root folder where the `README.md` file
 
 Either run `python -m src.task2` from the root folder where the `README.md` file resides. Alternatively, if you use Visual Studio Code, we provide [`launch.json`](.vscode/launch.json) to run Task 2.
 
-### Task 5
+### Task 3
 
-Either run `python -m src.task5` from the root folder where the `README.md` file resides. Alternatively, if you use Visual Studio Code, we provide [`launch.json`](.vscode/launch.json) to run Task 5.
+Either run `python -m src.task3` from the root folder where the `README.md` file resides. Alternatively, if you use Visual Studio Code, we provide [`launch.json`](.vscode/launch.json) to run Task 3.
 
 ## General (Copied From the Website)
 
