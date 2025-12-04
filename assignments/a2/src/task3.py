@@ -401,9 +401,143 @@ def task3_b(output_dir: Path) -> None:
     print(f"Task 3 (b): numeric results saved to: {out_json}")
 
 
+def roc_curve(x_star: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Computes the receiver operating characteristic curve (ROC) curve false-positive rate (FPR) and true-positive rate
+    (TPR) from a grid of thresholds x*.
+
+    For each x* we define "decide H1 if X >= x*, else H0". Therefore:
+
+        TPR(x*) = P(X >= x* | H1),
+        FPR(x*) = P(X >= x* | H0).
+
+    We use Normal right-tail probabilities for the corresponding class-conditionals.
+
+    For increasing thresholds, (FPR, TPR) moves from (1,1) to (0,0), we reverse.
+    """
+    x_star = np.asarray(x_star, dtype=float)
+
+    fpr = normal_right_tail(x_star, MU_H0, SIGMA2_H0)
+    tpr = normal_right_tail(x_star, MU_H1, SIGMA2_H1)
+
+    return fpr[::-1], tpr[::-1]
+
+
+def auc_from_roc(fpr: np.ndarray, tpr_arr: np.ndarray) -> float:
+    """
+    We compute the area under the receiver operating characteristic curve (ROC) curve (AUC) using the trapezoid rule.
+    """
+    fpr_arr = np.asarray(fpr, dtype=float)
+    tpr_arr = np.asarray(tpr_arr, dtype=float)
+
+    # sort by fpr to be safe
+    order = np.argsort(fpr_arr)
+    fpr_sorted = fpr_arr[order]
+    tpr_sorted = tpr_arr[order]
+
+    return float(np.trapezoid(tpr_sorted, fpr_sorted))
+
+
+def task3_c(output_dir: Path) -> None:
+    """
+    Solve task 3 A-II.3 (c) from ex2_eng.pdf.
+
+      1. Compute the ROC curve for the antibody test by sweeping the
+         decision boundary x* over a grid and computing
+
+             FPR(x*) = P(X >= x* | H0),
+             TPR(x*) = P(X >= x* | H1).
+
+      2. Approxximate the area under the ROC curve (AUC).
+
+      3. Mark the Bayess-optimal operating points (one for each prevalence
+         pair) on the ROC curve. These are the points corresponding to the
+         decision boundaries found in part (b).
+    """
+    # grid values
+    x_star_grid = np.linspace(X_MIN, X_MAX, N_GRID)
+
+    # compute ROC and area under the curve
+    fpr, tpr = roc_curve(x_star_grid)
+    auc = auc_from_roc(fpr, tpr)
+
+    # Bayes-optimal operatin points for each priors
+    operating_points = []
+
+    for p_H0, p_H1 in PREVALENCE_PAIRS:
+        # Bayes threshold from posteriors - as in task3_b
+        labels, post_H0, post_H1 = bayes_classification(x_star_grid, p_H0, p_H1)
+
+        change_idx = np.where(np.diff(labels) != 0)[0]
+        if len(change_idx) == 0:
+            x_star = np.nan
+            fpr_star = np.nan
+            tpr_star = np.nan
+        else:
+            i = change_idx[0]
+            x_star = 0.5 * (x_star_grid[i] + x_star_grid[i + 1])
+
+            # FPR/TPR at that x*
+            fpr_star = normal_right_tail(x_star, MU_H0, SIGMA2_H0)
+            tpr_star = normal_right_tail(x_star, MU_H1, SIGMA2_H1)
+
+        operating_points.append(
+            {
+                "P_H0": p_H0,
+                "P_H1": p_H1,
+                "x_star": x_star,
+                "FPR": fpr_star,
+                "TPR": tpr_star,
+            }
+        )
+
+    # Plot ROC
+    plt.figure(figsize=(6, 6))
+    plt.plot(fpr, tpr, label=f"ROC curve (AUC ≈ {auc:.3f})")
+
+    # random classifier line
+    plt.plot([0, 1], [0, 1], linestyle="--", label="Random classifier")
+
+    # plot Bayes-optimal operating points
+    for op in operating_points:
+        label = (
+            rf"$P(H_0)={op['P_H0']:.2f}, P(H_1)={op['P_H1']:.2f}$"
+            + rf" $x^* \approx {op['x_star']:.2f}$"
+        )
+        plt.scatter(op["FPR"], op["TPR"], marker="o", label=label)
+
+    plt.xlabel("False positive rate  FPR = P(+ | H0)")
+    plt.ylabel("True positive rate  TPR = P(+ | H1)")
+    plt.title("ROC curve for antibody test")
+    plt.xlim(-0.01, 1.01)
+    plt.ylim(-0.01, 1.01)
+    plt.grid(True, alpha=0.3)
+    plt.legend()
+
+    out_plot = output_dir / "task_3_c_roc_curve.png"
+    plt.tight_layout()
+    plt.savefig(out_plot, dpi=150)
+    print(f"Task 3 (c): ROC curve plot saved to: {out_plot}")
+    plt.close()
+
+    json_obj = {
+        "MU_H0": MU_H0,
+        "SIGMA2_H0": SIGMA2_H0,
+        "MU_H1": MU_H1,
+        "SIGMA2_H1": SIGMA2_H1,
+        "auc": auc,
+        "operating_points": operating_points,
+    }
+    out_json = output_dir / "task_3_c_roc_summary.json"
+    with out_json.open("w", encoding="utf-8") as f:
+        json.dump(json_obj, f, indent=2)
+    print(f"Task 3 (c): ROC summary saved to: {out_json}")
+
+
 if __name__ == "__main__":
     output_dir = Path("output/task3")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     task3_a(output_dir)
     task3_b(output_dir)
+    task3_c(output_dir)
