@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from matplotlib import pyplot as plt
 import numpy as np
 import math
 
@@ -102,7 +103,7 @@ def task_a(mu, var_11, var_22, rho, N):
     """
     X_colored = (inverse_coloring @ X_white) + mu.reshape(-1, 1)
 
-    return X_colored
+    return X_white, X_colored
 
 
 def task_b(X_colored):
@@ -115,7 +116,7 @@ def task_b(X_colored):
     return mean_hat, cov_hat, rho_hat
 
 
-def task_c(X_colored, mean_hat, cov_hat, rho_hat):
+def task_c(X_colored):
     """
     Numpy implementations for comparison
     """
@@ -129,6 +130,8 @@ def task_c(X_colored, mean_hat, cov_hat, rho_hat):
 def save_results_to_json(
     output_dir, np_mean, np_cov, np_rho, mean_hat, cov_hat, rho_hat
 ):
+    true_sigma = eval_covariance_matrix(VAR_11, VAR_22, RHO_12)
+
     # Structure the data
     results = {
         "parameters": {
@@ -148,10 +151,19 @@ def save_results_to_json(
             "covariance_matrix": np_cov.tolist(),
             "correlation": float(np_rho),
         },
-        "comparison_diff": {
+        # 2. Comparison 1: Implementation Correctness (Manual vs Numpy)
+        # Expected: 0
+        "sanity_check_vs_numpy": {
             "mean_diff": np.abs(mean_hat - np_mean).tolist(),
             "cov_diff": np.abs(cov_hat - np_cov).tolist(),
             "rho_diff": float(np.abs(rho_hat - np_rho)),
+        },
+        # 3. Comparison 2: Statistical Estimation Error (Manual vs Truth)
+        # Expected: little sampling error
+        "estimation_error_vs_truth": {
+            "mean_error": np.abs(mean_hat - MU).tolist(),
+            "covariance_error": np.abs(cov_hat - true_sigma).tolist(),
+            "correlation_error": float(np.abs(rho_hat - RHO_12)),
         },
     }
 
@@ -163,15 +175,91 @@ def save_results_to_json(
     print(f"Results successfully saved to {output_path}")
 
 
+def visualize_results(output_dir, X_white, X_colored, X_true, mu, true_sigma):
+    """
+    Plots the three stages of data:
+    1. White Noise (Source)
+    2. Manually Colored (Result)
+    3. Numpy Generated (Reference/Ground Truth)
+    """
+    fig, axes = plt.subplots(1, 3, figsize=(18, 6))
+
+    # Helper to format subtitle
+    def get_stats_str(data):
+        m = np.mean(data, axis=1)
+        c = np.cov(data)
+        return f"Mean: [{m[0]:.1f}, {m[1]:.1f}]\nVar: [{c[0,0]:.1f}, {c[1,1]:.1f}]\nCov: {c[0,1]:.1f}"
+
+    # 1. White Noise
+    axes[0].scatter(X_white[0, :], X_white[1, :], alpha=0.5, c="gray")
+    axes[0].set_title("1. Source: White Noise\n$N(0, I)$")
+    axes[0].set_xlabel("$x_1$")
+    axes[0].set_ylabel("$x_2$")
+    axes[0].grid(True, linestyle="--", alpha=0.6)
+    axes[0].text(
+        0.05,
+        0.95,
+        get_stats_str(X_white),
+        transform=axes[0].transAxes,
+        verticalalignment="top",
+        bbox=dict(boxstyle="round", facecolor="white", alpha=0.8),
+    )
+    axes[0].axis("equal")
+
+    # 2. Colored (Manual)
+    axes[1].scatter(X_colored[0, :], X_colored[1, :], alpha=0.5, c="blue")
+    axes[1].set_title(
+        "2. Transformed: Colored (Manual)\n$X = E\\Lambda^{1/2}X_{white} + \\mu$"
+    )
+    axes[1].set_xlabel("$x_1$")
+    axes[1].grid(True, linestyle="--", alpha=0.6)
+    axes[1].text(
+        0.05,
+        0.95,
+        get_stats_str(X_colored),
+        transform=axes[1].transAxes,
+        verticalalignment="top",
+        bbox=dict(boxstyle="round", facecolor="white", alpha=0.8),
+    )
+    axes[1].axis("equal")
+
+    # 3. Ground Truth (Numpy)
+    axes[2].scatter(X_true[0, :], X_true[1, :], alpha=0.5, c="green")
+    axes[2].set_title("3. Reference: Numpy Built-in\n`random.multivariate_normal`")
+    axes[2].set_xlabel("$x_1$")
+    axes[2].grid(True, linestyle="--", alpha=0.6)
+    axes[2].text(
+        0.05,
+        0.95,
+        get_stats_str(X_true),
+        transform=axes[2].transAxes,
+        verticalalignment="top",
+        bbox=dict(boxstyle="round", facecolor="white", alpha=0.8),
+    )
+    axes[2].axis("equal")
+
+    plt.tight_layout()
+
+    plot_path = output_dir / "task1_visualization.png"
+    plt.savefig(plot_path, dpi=150)
+    plt.close()
+    print(f"Plot successfully saved to {plot_path}")
+
+
 if __name__ == "__main__":
     # create output directories
     output_dir = Path("output/task1")
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    X_colored = task_a(MU, VAR_11, VAR_22, RHO_12, N)
+    X_white, X_colored = task_a(MU, VAR_11, VAR_22, RHO_12, N)
     mean_hat, cov_hat, rho_hat = task_b(X_colored)
-    np_mean, np_cov, np_rho = task_c(X_colored, mean_hat, cov_hat, rho_hat)
+    np_mean, np_cov, np_rho = task_c(X_colored)
 
     save_results_to_json(
         output_dir, np_mean, np_cov, np_rho, mean_hat, cov_hat, rho_hat
     )
+
+    # visualize samples
+    true_sigma = eval_covariance_matrix(VAR_11, VAR_22, RHO_12)
+    X_true = np.random.multivariate_normal(MU, true_sigma, N).T
+    visualize_results(output_dir, X_white, X_colored, X_true, MU, true_sigma)
