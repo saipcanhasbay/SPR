@@ -12,7 +12,6 @@ Folder for the second [Statistical Pattern Recognition](https://www.geo.tuwien.a
 
 - See the report in [hasbay_group9_SPRW25_report.pdf](hasbay_group9_SPRW25_report.pdf).
 - See the tasks in [ex2_eng.pdf](ex2_eng.pdf).
-- The [examples](examples/) folder contains the provided example source file.
 - The source files can be found in the [src][src/] folder.
 - The output files from the scripts can be found in the [output][output] folder.
 
