@@ -1,0 +1,5 @@
+statpr.pdf
+*.pyc
+output
+assignments/a2/src/__init__.py
+Bishop-pattern-recognition-2006-KNN.pdf
